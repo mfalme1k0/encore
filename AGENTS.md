@@ -36,6 +36,11 @@ Each layer only calls the one below it. This is solo work: no layer ownership an
 5. `mvn -B clean verify` is the shared local and CI command (GitHub Actions, Java 21/Temurin). CI also runs checkstyle (`config/checkstyle/checkstyle.xml`, google_checks, warnings only — no build failure) and publishes the JaCoCo coverage report on every push.
 6. New or changed endpoints update `docs/api.md` and the test collection in the same PR.
 
+## Remotes
+
+- Code is pushed to Gitea (remote `gitea`).
+- CI runs on GitHub (remote `ci`).
+
 ## Logging (current behaviour)
 
 - Normal events go to the log file (`marquee.log`, override `MARQUEE_LOG_PATH`) and the SQLite `log_events` table.
