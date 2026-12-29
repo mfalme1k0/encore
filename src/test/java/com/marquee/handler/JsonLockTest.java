@@ -37,9 +37,9 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * Locks the current JSON behaviour of GET /films, GET /films/{filmId} and
  * GET /screenings: status, Content-Type and body, with no Accept header and
- * with */*. Covers filters, pagination and error cases. These tests must keep
+ * with wildcard Accept. Covers filters, pagination and error cases. These tests must keep
  * passing after content negotiation is added; JSON responses must remain
- * byte-for-byte unchanged when no Accept header or */* is sent.
+ * byte-for-byte unchanged when no Accept header or wildcard Accept is sent.
  */
 class JsonLockTest {
 
@@ -96,7 +96,7 @@ class JsonLockTest {
         JsonArray films = body.getAsJsonArray("films");
         assertEquals(10, films.size());
         // List items omit description
-        assertTrue(films.get(0).getAsJsonObject().get("description").isJsonNull());
+        assertFalse(films.get(0).getAsJsonObject().has("description"));
     }
 
     @Test
