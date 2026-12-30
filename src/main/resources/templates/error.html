@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="'Error ' + ${error.code} + ' – Final Cut'">Error – Final Cut</title>
+    <link rel="stylesheet" th:href="@{/static/style.css}">
+</head>
+<body>
+<nav class="navbar">
+    <a class="brand" href="/films">Final Cut</a>
+    <a class="nav-link" th:href="@{/screenings}">Screenings</a>
+</nav>
+
+<main class="container">
+    <div class="error-page">
+        <h1 th:text="'Error ' + ${error.code}">Error 500</h1>
+        <p class="error-message" th:text="${error.message}">Internal server error</p>
+
+        <div th:if="${error.details != null and not #lists.isEmpty(error.details)}" class="error-details">
+            <h2>Details</h2>
+            <ul>
+                <li th:each="detail : ${error.details}" th:text="${detail}">Detail</li>
+            </ul>
+        </div>
+
+        <p class="error-links">
+            <a th:href="@{/films}">← Back to Films</a>
+            <span aria-hidden="true"> | </span>
+            <a th:href="@{/screenings}">Screenings</a>
+        </p>
+    </div>
+</main>
+</body>
+</html>

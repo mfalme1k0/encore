@@ -75,4 +75,25 @@ public final class TemplateRenderer {
         }
         return vars;
     }
+
+    /**
+     * Renders an error template with the given model and HTTP status code.
+     */
+    public void renderError(HttpExchange exchange, Object model, int statusCode) throws IOException {
+        Context context = new Context();
+        context.setVariable("model", model);
+        if (model instanceof Map<?, ?> map) {
+            map.forEach((key, value) -> context.setVariable(String.valueOf(key), value));
+        }
+
+        String html = engine.process("error", context);
+        byte[] bytes = html.getBytes(StandardCharsets.UTF_8);
+
+        exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+        exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+        exchange.sendResponseHeaders(statusCode, bytes.length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
 }

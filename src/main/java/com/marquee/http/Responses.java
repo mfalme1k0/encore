@@ -68,13 +68,29 @@ public final class Responses {
 
     public static void error(HttpExchange exchange, int statusCode, String message, List<String> details)
             throws IOException {
+        sendError(exchange, statusCode, message, details);
+    }
+
+    private static void sendError(HttpExchange exchange, int statusCode, String message, List<String> details)
+            throws IOException {
+        ContentNegotiation.Format format = ContentNegotiation.negotiate(exchange);
+
         Map<String, Object> error = new LinkedHashMap<>();
         error.put("code", statusCode);
         error.put("message", message);
         if (details != null && !details.isEmpty()) {
             error.put("details", details);
         }
-        json(exchange, statusCode, Map.of("error", error));
+
+        if (format == ContentNegotiation.Format.HTML) {
+            Map<String, Object> model = new LinkedHashMap<>();
+            model.put("error", error);
+            exchange.getResponseHeaders().set("Vary", "Accept");
+            TEMPLATE_RENDERER.renderError(exchange, model, statusCode);
+        } else {
+            exchange.getResponseHeaders().set("Vary", "Accept");
+            json(exchange, statusCode, Map.of("error", error));
+        }
     }
 
     /** Maps only known service failures; unexpected repository failures stay 500s. */
