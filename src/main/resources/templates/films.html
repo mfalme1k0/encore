@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Films – Final Cut</title>
+    <link rel="stylesheet" th:href="@{/static/style.css}">
+</head>
+<body>
+<nav class="navbar">
+    <a class="brand" href="/films">Final Cut</a>
+    <a class="nav-link" th:href="@{/screenings}">Screenings</a>
+</nav>
+
+<main class="container">
+    <h1>Films</h1>
+
+    <form class="filter-form" method="GET" action="/films">
+        <label>
+            <span>Search by title</span>
+            <input type="text" name="title" th:value="${filterValue}" placeholder="Film title…">
+        </label>
+        <label>
+            <span>Year</span>
+            <input type="number" name="year" th:value="${filterValue}" placeholder="e.g. 2023">
+        </label>
+        <label>
+            <span>Genre (name)</span>
+            <input type="text" name="genre" th:value="${filterValue}" placeholder="e.g. Action">
+        </label>
+        <label>
+            <span>Genre ID</span>
+            <input type="number" name="genre_id" th:value="${filterValue}" placeholder="e.g. 1">
+        </label>
+        <button type="submit">Filter</button>
+        <a class="clear-link" th:href="@{/films}">Clear</a>
+    </form>
+
+    <div class="results">
+        <p class="count" th:text="${total} + ' film(s)'">0 film(s)</p>
+
+        <ul class="film-list">
+            <li th:each="film : ${films}" class="film-card">
+                <a th:href="@{/films/{id}(id=${film.filmId})}" class="film-title"
+                   th:text="${film.title}">Film title</a>
+                <span class="film-year" th:text="${film.year}">2023</span>
+                <div class="film-genres">
+                    <span th:each="genre : ${film.genres}" class="genre-tag"
+                          th:text="${genre.name}">Genre</span>
+                </div>
+            </li>
+        </ul>
+
+        <div th:if="${totalPages > 1}" class="pagination">
+            <a th:if="${page > 1}" class="page-link"
+               th:href="@{/films(page=${page-1}, per_page=${perPage}, title=${filterName eq 'title' ? filterValue : null}, year=${filterName eq 'year' ? filterValue : null}, genre=${filterName eq 'genre' ? filterValue : null}, genre_id=${filterName eq 'genre_id' ? filterValue : null})}"
+               th:text="'&lt; Prev'">&lt; Prev</a>
+            <span class="page-info" th:text="${page} + ' of ' + ${totalPages}">1 of 1</span>
+            <a th:if="${page < totalPages}" class="page-link"
+               th:href="@{/films(page=${page+1}, per_page=${perPage}, title=${filterName eq 'title' ? filterValue : null}, year=${filterName eq 'year' ? filterValue : null}, genre=${filterName eq 'genre' ? filterValue : null}, genre_id=${filterName eq 'genre_id' ? filterValue : null})}"
+               th:text="'Next &gt;'">Next &gt;</a>
+        </div>
+    </div>
+</main>
+</body>
+</html>

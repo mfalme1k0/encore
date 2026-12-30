@@ -8,6 +8,7 @@ import com.marquee.exceptions.ScreeningNotFoundException;
 import com.marquee.exceptions.ValidationException;
 import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +20,8 @@ import java.util.logging.Logger;
 public final class Responses {
     private static final Logger LOGGER = Logger.getLogger(Responses.class.getName());
 
+    private static final TemplateRenderer TEMPLATE_RENDERER = new TemplateRenderer();
+
     private Responses() {}
 
     public static void json(HttpExchange exchange, int statusCode, Object body) throws IOException {
@@ -28,6 +31,33 @@ public final class Responses {
         exchange.sendResponseHeaders(statusCode, bytes.length);
         try (var responseBody = exchange.getResponseBody()) {
             responseBody.write(bytes);
+        }
+    }
+
+    /**
+     * Sends a response in the format negotiated from the {@code Accept} header.
+     * Sets {@code Vary: Accept} on every response.
+     * <ul>
+     *   <li>JSON: serialises {@code data} to the JSON error/data envelope.</li>
+     *   <li>HTML: renders the template named {@code viewName} with {@code data} as the model.</li>
+     * </ul>
+     * Missing {@code Accept}, {@code wildcard Accept}, or no supported match returns JSON.
+     */
+    public static void send(HttpExchange exchange, Object data, String viewName) throws IOException {
+        send(exchange, data, viewName, ContentNegotiation.negotiate(exchange));
+    }
+
+    /**
+     * Sends a response using an already-negotiated format.
+     * Sets {@code Vary: Accept} on every response.
+     */
+    public static void send(HttpExchange exchange, Object data, String viewName,
+                            ContentNegotiation.Format format) throws IOException {
+        exchange.getResponseHeaders().set("Vary", "Accept");
+
+        switch (format) {
+            case HTML -> TEMPLATE_RENDERER.render(exchange, data, viewName);
+            case JSON -> json(exchange, 200, data);
         }
     }
 
