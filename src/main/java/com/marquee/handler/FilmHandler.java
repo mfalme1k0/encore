@@ -1,6 +1,7 @@
 package com.marquee.handler;
 
 import com.marquee.http.ApiException;
+import com.marquee.http.ContentNegotiation;
 import com.marquee.http.Json;
 import com.marquee.http.Requests;
 import com.marquee.http.Responses;
@@ -10,6 +11,7 @@ import com.marquee.model.Page;
 import com.marquee.service.FilmService;
 import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,28 +42,61 @@ public final class FilmHandler {
         rejectUnknownParameters(query, List.of("page", "per_page", "genre", "genre_id", "year", "title"));
         int page = Requests.integer(query, "page", DEFAULT_PAGE);
         int perPage = Requests.integer(query, "per_page", DEFAULT_PER_PAGE);
-        int filters = countPresent(query, "genre", "genre_id", "year", "title");
-        if (filters > 1) {
+
+        // Blank form fields must not count as filters (one filter at a time).
+        Map<String, String> filters = new LinkedHashMap<>();
+        for (String name : List.of("title", "year", "genre", "genre_id")) {
+            String value = query.get(name);
+            if (value != null && !value.isBlank()) {
+                filters.put(name, value);
+            }
+        }
+        if (filters.size() > 1) {
             throw new ApiException(400, "Use only one film filter at a time");
         }
 
+        ContentNegotiation.Format format = ContentNegotiation.negotiate(exchange);
+
         Page<Film> result;
-        if (query.containsKey("title")) {
-            result = filmService.getFilmsByTitle(query.get("title"), page, perPage);
-        } else if (query.containsKey("year")) {
-            result = filmService.getFilmsByYear(Requests.integer(query, "year", 0), page, perPage);
-        } else if (query.containsKey("genre_id")) {
+        String filterName = null;
+        String filterValue = null;
+        if (filters.containsKey("title")) {
+            filterName = "title";
+            filterValue = filters.get("title");
+            result = filmService.getFilmsByTitle(filterValue, page, perPage);
+        } else if (filters.containsKey("year")) {
+            filterName = "year";
+            filterValue = filters.get("year");
+            result = filmService.getFilmsByYear(Requests.integer(filters, "year", 0), page, perPage);
+        } else if (filters.containsKey("genre_id")) {
+            filterName = "genre_id";
+            filterValue = filters.get("genre_id");
             result = filmService.getFilmsByGenreId(
-                    Requests.positiveLong(query.get("genre_id"), "genre_id"), page, perPage);
-        } else if (query.containsKey("genre")) {
-            result = filmService.getFilmsByGenreName(query.get("genre"), page, perPage);
+                    Requests.positiveLong(filters.get("genre_id"), "genre_id"), page, perPage);
+        } else if (filters.containsKey("genre")) {
+            filterName = "genre";
+            filterValue = filters.get("genre");
+            result = filmService.getFilmsByGenreName(filterValue, page, perPage);
         } else {
             result = filmService.getAllFilms(page, perPage);
         }
 
-        List<Film> listItems = result.items().stream().map(Film::withoutDescription).toList();
-        Page<Film> listView = new Page<>(result.page(), result.perPage(), result.total(), listItems);
-        Responses.json(exchange, 200, listView.toResponse("films"));
+        Object model;
+        if (format == ContentNegotiation.Format.HTML) {
+            model = new LinkedHashMap<>();
+            ((Map<String, Object>) model).put("films", result.items());
+            ((Map<String, Object>) model).put("page", result.page());
+            ((Map<String, Object>) model).put("perPage", result.perPage());
+            ((Map<String, Object>) model).put("total", result.total());
+            ((Map<String, Object>) model).put("totalPages", result.totalPages());
+            ((Map<String, Object>) model).put("filterName", filterName);
+            ((Map<String, Object>) model).put("filterValue", filterValue);
+        } else {
+            List<Film> listItems = result.items().stream().map(Film::withoutDescription).toList();
+            Page<Film> listView = new Page<>(result.page(), result.perPage(), result.total(), listItems);
+            model = listView.toResponse("films");
+        }
+        Responses.send(exchange, model, "films", format);
     }
 
     private void createFilm(HttpExchange exchange, Map<String, String> ignored) throws IOException {

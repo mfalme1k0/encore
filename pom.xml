@@ -46,6 +46,12 @@
       <artifactId>logback-classic</artifactId>
       <version>1.5.6</version>
     </dependency>
+    <!-- Thymeleaf for server-rendered HTML (standalone, no Spring Boot). -->
+    <dependency>
+      <groupId>org.thymeleaf</groupId>
+      <artifactId>thymeleaf</artifactId>
+      <version>3.1.2.RELEASE</version>
+    </dependency>
   </dependencies>
 
   <build>

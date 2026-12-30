@@ -9,6 +9,7 @@ import com.marquee.handler.GenreHandler;
 import com.marquee.handler.ScreeningHandler;
 import com.marquee.http.RequestLoggingHandler;
 import com.marquee.http.Router;
+import com.marquee.http.StaticFileHandler;
 import com.marquee.logging.AppLog;
 import com.marquee.logging.AppLogger;
 import com.marquee.logging.AppLoggerImpl;
@@ -118,6 +119,7 @@ public final class Main {
         new ScreeningHandler(screeningService).registerRoutes(router);
 
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
+        server.createContext("/static", new StaticFileHandler("/static", "static"));
         server.createContext("/", new RequestLoggingHandler(log, router));
         ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(executor);
