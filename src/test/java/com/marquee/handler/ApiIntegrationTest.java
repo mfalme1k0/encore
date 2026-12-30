@@ -53,9 +53,11 @@ class ApiIntegrationTest {
 
         RecordingLogger logger = new RecordingLogger();
         Router router = new Router(logger);
-        new FilmHandler(new FilmService(filmRepository, genreRepository, logger)).registerRoutes(router);
+        FilmService filmService = new FilmService(filmRepository, genreRepository, logger);
+        ScreeningService screeningService = new ScreeningService(screeningRepository, filmRepository, logger);
+        new FilmHandler(filmService, screeningService).registerRoutes(router);
         new GenreHandler(new GenreService(genreRepository, logger)).registerRoutes(router);
-        new ScreeningHandler(new ScreeningService(screeningRepository, filmRepository, logger)).registerRoutes(router);
+        new ScreeningHandler(screeningService).registerRoutes(router);
 
         server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         server.createContext("/", router);
