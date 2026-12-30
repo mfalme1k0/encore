@@ -65,6 +65,11 @@ class FilmHtmlIntegrationTest {
         new FilmHandler(filmService, screeningService).registerRoutes(router);
         new GenreHandler(new GenreService(genreRepository, logger)).registerRoutes(router);
         new ScreeningHandler(screeningService).registerRoutes(router);
+        // Test-only endpoint to trigger 500 errors
+        router.add("GET", "/test-500", (exchange, params) -> { throw new RuntimeException("Test 500"); });
+        router.add("GET", "/test-500-template-fail", (exchange, params) -> {
+            throw new RuntimeException("Template render fail");
+        });
 
         server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         server.createContext("/static", new com.marquee.http.StaticFileHandler("/static", "static"));
@@ -310,12 +315,14 @@ class FilmHtmlIntegrationTest {
     }
 
     @Test
-    void filmDetailUnknownIdWithHtmlAcceptReturns404Json() throws Exception {
+    void filmDetailUnknownIdWithHtmlAcceptReturns404Html() throws Exception {
         HttpResponse<String> response = send("GET", "/films/999999", null, "text/html");
         assertEquals(404, response.statusCode());
-        assertEquals("application/json; charset=utf-8",
+        assertEquals("text/html; charset=utf-8",
                 response.headers().firstValue("Content-Type").orElse(null));
-        assertTrue(response.body().contains("error"));
+        assertTrue(response.headers().firstValue("Vary").orElse("").contains("Accept"));
+        assertTrue(response.body().contains("Error 404"));
+        assertTrue(response.body().contains("Film 999999 not found"));
     }
 
     @Test
@@ -329,12 +336,14 @@ class FilmHtmlIntegrationTest {
     }
 
     @Test
-    void filmDetailInvalidIdWithHtmlAcceptReturns400Json() throws Exception {
+    void filmDetailInvalidIdWithHtmlAcceptReturns400Html() throws Exception {
         HttpResponse<String> response = send("GET", "/films/abc", null, "text/html");
         assertEquals(400, response.statusCode());
-        assertEquals("application/json; charset=utf-8",
+        assertEquals("text/html; charset=utf-8",
                 response.headers().firstValue("Content-Type").orElse(null));
-        assertTrue(response.body().contains("error"));
+        assertTrue(response.headers().firstValue("Vary").orElse("").contains("Accept"));
+        assertTrue(response.body().contains("Error 400"));
+        assertTrue(response.body().contains("filmId must be a positive integer"));
     }
 
     @Test
@@ -543,6 +552,178 @@ class FilmHtmlIntegrationTest {
         HttpResponse<String> filmsResponse = send("GET", "/films", null, "text/html");
         assertEquals(200, filmsResponse.statusCode());
         assertTrue(filmsResponse.body().contains("Films"));
+    }
+
+    // Error handling tests - HTML and JSON content negotiation
+    @Test
+    void error400ValidationReturnsJson() throws Exception {
+        HttpResponse<String> response = send("GET", "/films?title=Invisible&year=2023", null, null);
+        assertEquals(400, response.statusCode());
+        assertEquals("application/json; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.headers().firstValue("Vary").orElse("").contains("Accept"));
+        assertTrue(response.body().contains("error"));
+        assertTrue(response.body().contains("400"));
+    }
+
+    @Test
+    void error400ValidationReturnsHtml() throws Exception {
+        HttpResponse<String> response = send("GET", "/films?title=Invisible&year=2023", null, "text/html");
+        assertEquals(400, response.statusCode());
+        assertEquals("text/html; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.headers().firstValue("Vary").orElse("").contains("Accept"));
+        assertTrue(response.body().contains("Error 400"));
+        assertTrue(response.body().contains("Use only one film filter at a time"));
+    }
+
+    @Test
+    void error404UnknownFilmReturnsJson() throws Exception {
+        HttpResponse<String> response = send("GET", "/films/999999", null, null);
+        assertEquals(404, response.statusCode());
+        assertEquals("application/json; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.headers().firstValue("Vary").orElse("").contains("Accept"));
+        assertTrue(response.body().contains("error"));
+        assertTrue(response.body().contains("404"));
+    }
+
+    @Test
+    void error404UnknownFilmReturnsHtml() throws Exception {
+        HttpResponse<String> response = send("GET", "/films/999999", null, "text/html");
+        assertEquals(404, response.statusCode());
+        assertEquals("text/html; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.headers().firstValue("Vary").orElse("").contains("Accept"));
+        assertTrue(response.body().contains("Error 404"));
+        assertTrue(response.body().contains("Film 999999 not found"));
+    }
+
+    @Test
+    void error404UnknownRouteReturnsJson() throws Exception {
+        HttpResponse<String> response = send("GET", "/unknown-route", null, null);
+        assertEquals(404, response.statusCode());
+        assertEquals("application/json; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.headers().firstValue("Vary").orElse("").contains("Accept"));
+        assertTrue(response.body().contains("error"));
+        assertTrue(response.body().contains("404"));
+    }
+
+    @Test
+    void error404UnknownRouteReturnsHtml() throws Exception {
+        HttpResponse<String> response = send("GET", "/unknown-route", null, "text/html");
+        assertEquals(404, response.statusCode());
+        assertEquals("text/html; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.headers().firstValue("Vary").orElse("").contains("Accept"));
+        assertTrue(response.body().contains("Error 404"));
+        assertTrue(response.body().contains("Route not found"));
+    }
+
+    @Test
+    void error405MethodNotAllowedReturnsJson() throws Exception {
+        HttpResponse<String> response = send("POST", "/films/1", "{}", null);
+        assertEquals(405, response.statusCode());
+        assertEquals("application/json; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.headers().firstValue("Vary").orElse("").contains("Accept"));
+        assertTrue(response.headers().firstValue("Allow").orElse("").contains("GET"));
+        assertTrue(response.body().contains("error"));
+        assertTrue(response.body().contains("405"));
+    }
+
+    @Test
+    void error405MethodNotAllowedReturnsHtml() throws Exception {
+        HttpResponse<String> response = send("POST", "/films/1", "{}", "text/html");
+        assertEquals(405, response.statusCode());
+        assertEquals("text/html; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.headers().firstValue("Vary").orElse("").contains("Accept"));
+        assertTrue(response.headers().firstValue("Allow").orElse("").contains("GET"));
+        assertTrue(response.body().contains("Error 405"));
+        assertTrue(response.body().contains("Method not allowed"));
+    }
+
+    @Test
+    void error500ReturnsJson() throws Exception {
+        HttpResponse<String> response = send("GET", "/test-500", null, null);
+        assertEquals(500, response.statusCode());
+        assertEquals("application/json; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.headers().firstValue("Vary").orElse("").contains("Accept"));
+        String body = response.body();
+        assertTrue(body.contains("error"));
+        assertTrue(body.contains("500"));
+        assertTrue(body.contains("Internal server error"));
+        // No internal details
+        assertFalse(body.contains("Test 500"), "JSON should not leak exception message");
+        assertFalse(body.contains("RuntimeException"), "JSON should not leak exception class");
+        assertFalse(body.contains("stack trace"), "JSON should not leak stack trace");
+        assertFalse(body.contains("at com.marquee"), "JSON should not leak internal package");
+    }
+
+    @Test
+    void error500ReturnsHtml() throws Exception {
+        HttpResponse<String> response = send("GET", "/test-500", null, "text/html");
+        assertEquals(500, response.statusCode());
+        assertEquals("text/html; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.headers().firstValue("Vary").orElse("").contains("Accept"));
+        String body = response.body();
+        assertTrue(body.contains("Error 500"));
+        assertTrue(body.contains("Internal server error"));
+        // No internal details
+        assertFalse(body.contains("Test 500"), "HTML should not leak exception message");
+        assertFalse(body.contains("RuntimeException"), "HTML should not leak exception class");
+        assertFalse(body.contains("stack trace"), "HTML should not leak stack trace");
+        assertFalse(body.contains("at com.marquee"), "HTML should not leak internal package");
+    }
+
+    @Test
+    void error500TemplateRenderFailReturnsJson() throws Exception {
+        // If template rendering itself fails, fall back to JSON 500
+        HttpResponse<String> response = send("GET", "/test-500-template-fail", null, null);
+        assertEquals(500, response.statusCode());
+        assertEquals("application/json; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        String body = response.body();
+        assertTrue(body.contains("error"));
+        assertTrue(body.contains("500"));
+        assertTrue(body.contains("Internal server error"));
+    }
+
+    @Test
+    void errorResponsesHaveVaryAcceptHeader() throws Exception {
+        HttpResponse<String> response = send("GET", "/films/999999", null, null);
+        assertTrue(response.headers().firstValue("Vary").orElse("").contains("Accept"));
+        HttpResponse<String> htmlResponse = send("GET", "/films/999999", null, "text/html");
+        assertTrue(htmlResponse.headers().firstValue("Vary").orElse("").contains("Accept"));
+    }
+
+    @Test
+    void errorHtmlDoesNotLeakInternalDetails() throws Exception {
+        HttpResponse<String> response = send("GET", "/films/999999", null, "text/html");
+        assertEquals(404, response.statusCode());
+        String body = response.body();
+        // No stack traces, no internal class names, no SQL
+        assertFalse(body.contains("stack trace"), "HTML error should not contain stack trace");
+        assertFalse(body.contains("SQLException"), "HTML error should not contain SQLException");
+        assertFalse(body.contains("RepositoryException"), "HTML error should not contain RepositoryException");
+        assertFalse(body.contains("at com.marquee"), "HTML error should not contain internal package names");
+        assertFalse(body.contains("java.lang"), "HTML error should not contain java.lang references");
+    }
+
+    @Test
+    void errorJsonDoesNotLeakInternalDetails() throws Exception {
+        HttpResponse<String> response = send("GET", "/films/999999", null, null);
+        assertEquals(404, response.statusCode());
+        String body = response.body();
+        // JSON should only have code, message, details - no internal details
+        assertFalse(body.contains("stack trace"), "JSON error should not contain stack trace");
+        assertFalse(body.contains("SQLException"), "JSON error should not contain SQLException");
+        assertFalse(body.contains("RepositoryException"), "JSON error should not contain RepositoryException");
+        assertFalse(body.contains("at com.marquee"), "JSON error should not contain internal package names");
     }
 
     private HttpResponse<String> send(String method, String path, String body, String accept) throws Exception {
