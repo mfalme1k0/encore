@@ -1,6 +1,7 @@
 package com.marquee.handler;
 
 import com.marquee.http.ApiException;
+import com.marquee.http.ContentNegotiation;
 import com.marquee.http.Json;
 import com.marquee.http.Requests;
 import com.marquee.http.Responses;
@@ -10,6 +11,7 @@ import com.marquee.model.Screening;
 import com.marquee.service.ScreeningService;
 import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -38,23 +40,55 @@ public final class ScreeningHandler {
         rejectUnknownParameters(query, List.of("page", "per_page", "film_id", "venue", "date"));
         int page = Requests.integer(query, "page", DEFAULT_PAGE);
         int perPage = Requests.integer(query, "per_page", DEFAULT_PER_PAGE);
-        int filters = countPresent(query, "film_id", "venue", "date");
-        if (filters > 1) {
+
+        // Blank form fields must not count as filters (one filter at a time).
+        Map<String, String> filters = new LinkedHashMap<>();
+        for (String name : List.of("film_id", "venue", "date")) {
+            String value = query.get(name);
+            if (value != null && !value.isBlank()) {
+                filters.put(name, value);
+            }
+        }
+        if (filters.size() > 1) {
             throw new ApiException(400, "Use only one screening filter at a time");
         }
 
+        String filterName = null;
+        String filterValue = null;
         Page<Screening> result;
-        if (query.containsKey("film_id")) {
-            long filmId = Requests.positiveLong(query.get("film_id"), "film_id");
+        if (filters.containsKey("film_id")) {
+            filterName = "film_id";
+            filterValue = filters.get("film_id");
+            long filmId = Requests.positiveLong(filterValue, "film_id");
             result = screeningService.getScreeningsByFilmId(filmId, page, perPage);
-        } else if (query.containsKey("venue")) {
-            result = screeningService.getScreeningsByVenue(query.get("venue"), page, perPage);
-        } else if (query.containsKey("date")) {
-            result = screeningService.getScreeningsByDate(query.get("date"), page, perPage);
+        } else if (filters.containsKey("venue")) {
+            filterName = "venue";
+            filterValue = filters.get("venue");
+            result = screeningService.getScreeningsByVenue(filterValue, page, perPage);
+        } else if (filters.containsKey("date")) {
+            filterName = "date";
+            filterValue = filters.get("date");
+            result = screeningService.getScreeningsByDate(filterValue, page, perPage);
         } else {
             result = screeningService.getAllScreenings(page, perPage);
         }
-        Responses.json(exchange, 200, result.toResponse("screenings"));
+
+        ContentNegotiation.Format format = ContentNegotiation.negotiate(exchange);
+
+        Object model;
+        if (format == ContentNegotiation.Format.HTML) {
+            model = new LinkedHashMap<>();
+            ((Map<String, Object>) model).put("screenings", result.items());
+            ((Map<String, Object>) model).put("page", result.page());
+            ((Map<String, Object>) model).put("perPage", result.perPage());
+            ((Map<String, Object>) model).put("total", result.total());
+            ((Map<String, Object>) model).put("totalPages", result.totalPages());
+            ((Map<String, Object>) model).put("filterName", filterName);
+            ((Map<String, Object>) model).put("filterValue", filterValue);
+        } else {
+            model = result.toResponse("screenings");
+        }
+        Responses.send(exchange, model, "screenings", format);
     }
 
     private void createScreening(HttpExchange exchange, Map<String, String> ignored) throws IOException {
