@@ -59,6 +59,29 @@ receive `Main Hall`. Room selection is not yet exposed in the HTTP API.
 > from the SQLite driver. It is harmless. Add `--enable-native-access=ALL-UNNAMED`
 > to the `java` command to silence it.
 
+### Opening the Web Interface
+
+After starting the server, open the following URL in your browser:
+
+**http://localhost:8080/films**
+
+The application provides a server-rendered HTML interface:
+
+- `/films` — Browse and filter films.
+- `/films/{filmId}` — View film details.
+- `/screenings` — Browse and filter screenings.
+
+The interface uses HTTP content negotiation:
+
+- Browser requests accepting `text/html` receive HTML on the supported UI routes.
+- Requests without an `Accept` header, or with `Accept: */*`, receive JSON by default.
+- The default response content type is `application/json`.
+- To explicitly request HTML from the terminal:
+
+```bash
+curl -H "Accept: text/html" http://localhost:8080/films
+```
+
 ## Configuration
 
 All settings are optional environment variables. Each can also be given as a Java system
@@ -121,8 +144,9 @@ per endpoint, is in [docs/api.md](docs/api.md).
 
 ### Web UI (HTML)
 
-All JSON endpoints also support HTML via content negotiation. Send `Accept: text/html`
-to receive a server-rendered page. With no `Accept` header or `*/*`, JSON is returned.
+The following `GET` endpoints support HTML through content negotiation. Send
+`Accept: text/html` to receive a server-rendered page. With no `Accept` header or
+`Accept: */*`, JSON is returned by default.
 
 | Method | Route | Description |
 |---|---|---|
@@ -132,14 +156,14 @@ to receive a server-rendered page. With no `Accept` header or `*/*`, JSON is ret
 | `GET` | `/static/style.css` | External stylesheet (classpath) |
 
 Content negotiation rules:
-- `Accept: text/html` → HTML (template)
-- No `Accept` or `*/*` → JSON
-- `Vary: Accept` header set on all negotiated responses
-- If nothing matches, JSON is returned (not 406)
+- `Accept: text/html` → HTML on the supported UI routes.
+- No `Accept` or `*/*` → JSON.
+- `Vary: Accept` header set on all negotiated responses.
+- If nothing matches, JSON is returned (not 406).
 
 HTML pages include a navigation bar with links between Films, Film Detail, and Screenings.
 
-### Conventions
+## Conventions
 
 - **Pagination.** List endpoints take `page` (default `1`) and `per_page` (default `10`,
   maximum `100`) and return `{"page", "per_page", "total", "<films|screenings>": [...]}`.
@@ -150,7 +174,7 @@ HTML pages include a navigation bar with links between Films, Film Detail, and S
 - **Validation.**
 
   | Field | Rule |
-    |---|---|
+  |---|---|
   | Film `title` | 1–255 characters, not blank |
   | Film `year` | 1888 or later |
   | Film `description` | optional, up to 5,000 characters |
@@ -162,7 +186,7 @@ HTML pages include a navigation bar with links between Films, Film Detail, and S
   for them are ignored.
 - **Field names** are `snake_case` (`film_id`, `per_page`, `screening_time`).
 
-### Errors
+## Errors
 
 Every error uses one envelope. `details` appears when there is more to say, such as
 per-field validation messages.
@@ -184,7 +208,7 @@ template with the same `code`, `message`, and `details`, preserving the status c
 No stack traces, exception class names, SQL, or internal package names appear in either
 format. The `Allow` header is preserved on 405 HTML responses.
 
-### Examples
+## Examples
 
 Create a genre, then a film that uses it:
 
