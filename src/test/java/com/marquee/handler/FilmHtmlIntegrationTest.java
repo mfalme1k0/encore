@@ -2,6 +2,7 @@ package com.marquee.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.google.gson.JsonParser;
 import com.marquee.db.DatabaseInitializer;
@@ -181,6 +182,63 @@ class FilmHtmlIntegrationTest {
         assertTrue(response.body().contains("value=\"e\""));
         // Pagination link should preserve the title filter
         assertTrue(response.body().contains("page=2&amp;per_page=1&amp;title=e"));
+    }
+
+    @Test
+    void staticFileHandlerBlocksUrlEncodedDotDot() throws Exception {
+        HttpResponse<String> response = send("GET", "/static/%2e%2e/style.css", null, null);
+        assertEquals(404, response.statusCode(),
+                "URL-encoded ../ should return 404, got " + response.statusCode());
+        assertFalse(response.body().contains("body"),
+                "Response should not contain file content");
+    }
+
+    @Test
+    void staticFileHandlerBlocksMixedEncodingDotDot() throws Exception {
+        HttpResponse<String> response = send("GET", "/static/..%2fstyle.css", null, null);
+        assertEquals(404, response.statusCode(),
+                "Mixed encoding ../ should return 404, got " + response.statusCode());
+        assertFalse(response.body().contains("body"),
+                "Response should not contain file content");
+    }
+
+    @Test
+    void staticFileHandlerBlocksDoubleEncodedDotDot() throws Exception {
+        HttpResponse<String> response = send("GET", "/static/%252e%252e/style.css", null, null);
+        assertEquals(404, response.statusCode(),
+                "Double-encoded ../ should return 404, got " + response.statusCode());
+        assertFalse(response.body().contains("body"),
+                "Response should not contain file content");
+    }
+
+    @Test
+    void staticFileHandlerBlocksDirectoryTraversalToManifest() throws Exception {
+        HttpResponse<String> response = send("GET", "/static/%2e%2e/%2e%2e/META-INF/MANIFEST.MF", null, null);
+        assertEquals(404, response.statusCode(),
+                "Directory traversal to MANIFEST.MF should return 404, got " + response.statusCode());
+        assertFalse(response.body().contains("Manifest-Version"),
+                "Response should not contain manifest content");
+    }
+
+    @Test
+    void staticFileHandlerBlocksDirectoryTraversalToTemplates() throws Exception {
+        HttpResponse<String> response = send("GET", "/static/%2e%2e/templates/films.html", null, null);
+        assertEquals(404, response.statusCode(),
+                "Directory traversal to templates should return 404, got " + response.statusCode());
+        assertFalse(response.body().contains("<!DOCTYPE html>"),
+                "Response should not contain template content");
+    }
+
+    @Test
+    void filmsListHtmlEscapesScriptInFilterValue() throws Exception {
+        String malicious = "\"><script>alert(1)</script>";
+        HttpResponse<String> response = send("GET", "/films?title=" + java.net.URLEncoder.encode(malicious, "UTF-8"), null, "text/html");
+        assertEquals(200, response.statusCode());
+        // Thymeleaf should escape the value in the attribute context
+        assertFalse(response.body().contains("<script>alert(1)</script>"),
+                "Script tag should be escaped in HTML output");
+        assertTrue(response.body().contains("&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"),
+                "Malicious input should be HTML-escaped");
     }
 
     private HttpResponse<String> send(String method, String path, String body, String accept) throws Exception {
