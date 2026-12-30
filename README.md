@@ -3,7 +3,7 @@
 Final Cut extends Marquee's shared film-screening catalogue API with safer database access,
 structured JSON logging, versioned SQLite schema changes, and automated build and test verification.
 
-**Stack:** Java 21, Maven, `com.sun.net.httpserver` (no framework), SQLite via JDBC (no ORM), Gson for JSON.
+**Stack:** Java 21, Maven, `com.sun.net.httpserver` (no framework), SQLite via JDBC (no ORM), Gson for JSON, Thymeleaf for HTML templates.
 
 ## Contents
 
@@ -11,6 +11,7 @@ structured JSON logging, versioned SQLite schema changes, and automated build an
 - [Configuration](#configuration)
 - [API overview](#api-overview)
   - [Films](#films) · [Genres](#genres) · [Screenings](#screenings)
+  - [Web UI (HTML)](#web-ui-html)
   - [Conventions](#conventions) · [Errors](#errors) · [Examples](#examples)
 - [Logging](#logging)
 - [Testing](#testing)
@@ -118,6 +119,26 @@ per endpoint, is in [docs/api.md](docs/api.md).
 | `PUT` | `/screenings/{screeningId}` | Replace `film_id`, `venue`, `screening_time` | `200` |
 | `DELETE` | `/screenings/{screeningId}` | Delete a screening | `204` |
 
+### Web UI (HTML)
+
+All JSON endpoints also support HTML via content negotiation. Send `Accept: text/html`
+to receive a server-rendered page. With no `Accept` header or `*/*`, JSON is returned.
+
+| Method | Route | Description |
+|---|---|---|
+| `GET` | `/films` | Film list page with filter form, pagination, and links to detail |
+| `GET` | `/films/{filmId}` | Film detail with genres, description, and screenings list |
+| `GET` | `/screenings` | Screening list page with filter form and pagination |
+| `GET` | `/static/style.css` | External stylesheet (classpath) |
+
+Content negotiation rules:
+- `Accept: text/html` → HTML (template)
+- No `Accept` or `*/*` → JSON
+- `Vary: Accept` header set on all negotiated responses
+- If nothing matches, JSON is returned (not 406)
+
+HTML pages include a navigation bar with links between Films, Film Detail, and Screenings.
+
 ### Conventions
 
 - **Pagination.** List endpoints take `page` (default `1`) and `per_page` (default `10`,
@@ -157,6 +178,11 @@ per-field validation messages.
 | `405` | Route exists but not for that method; the `Allow` header lists the valid ones |
 | `409` | Duplicate genre name, or the genre is already assigned to the film |
 | `500` | Unexpected server failure; a generic message is returned and details go to the logs |
+
+**HTML errors:** When `Accept: text/html` is sent, error responses render the `error.html`
+template with the same `code`, `message`, and `details`, preserving the status code.
+No stack traces, exception class names, SQL, or internal package names appear in either
+format. The `Allow` header is preserved on 405 HTML responses.
 
 ### Examples
 
@@ -211,6 +237,14 @@ curl -X POST http://localhost:8080/films \
   -H 'Content-Type: application/json' -d '{"title":"","year":1800}'
 # 400 {"error":{"code":400,"message":"Validation failed",
 #      "details":["Title is required","Year must not be earlier than 1888"]}}
+```
+
+HTML browsing (open in browser or `curl -H "Accept: text/html"`):
+
+```bash
+curl -H "Accept: text/html" http://localhost:8080/films
+curl -H "Accept: text/html" http://localhost:8080/films/1
+curl -H "Accept: text/html" http://localhost:8080/screenings
 ```
 
 ## Logging
@@ -285,6 +319,7 @@ When code changes, add tests with it and review the report for uncovered paths.
 | Repositories, database | Real SQLite in a temp directory: parameter binding, constraints, atomic cascades, and migrations including an upgrade with existing data |
 | Logging | Line format, redaction, escaping, sinks and their failure paths, concurrency |
 | HTTP | `ApiIntegrationTest` and `LoggingIntegrationTest` start the real server and call it over HTTP |
+| Web UI | `FilmHtmlIntegrationTest` tests HTML content negotiation, filters, pagination, navigation, and error pages |
 
 See also the [API test collection](api-tests/README.md).
 
@@ -309,12 +344,14 @@ src/main/java/com/marquee/
   service/     validation and business rules
   repository/  SQL
   model/       shared data types
-  http/        router, JSON parsing, error envelope
+  http/        router, JSON parsing, error envelope, content negotiation, Thymeleaf rendering
   db/          connection, transaction, and migration bootstrap
   logging/     structured JSON event logger (file + database)
 src/main/resources/
   migrations/  ordered baseline and schema evolution scripts
   seed.sql     optional sample data, inserted only when seed() is called explicitly
+  templates/   Thymeleaf HTML templates (films.html, film.html, screenings.html, error.html)
+  static/      style.css (served from classpath)
 api-tests/     API test collection
 docs/          API reference, ADRs, design decisions, ER diagram
 ```
