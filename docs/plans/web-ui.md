@@ -15,9 +15,9 @@ Add a server-rendered web UI to the Final Cut API, served by the same `com.sun.n
 
 ## PR order (corrected)
 
-1. **Checkstyle + JaCoCo artifact in CI** (this PR — implemented)
-2. Tests locking current JSON
-3. Thymeleaf, negotiation, film list
+1. **Checkstyle + JaCoCo artifact in CI** (implemented)
+2. **Tests locking current JSON** (implemented — JsonLockTest)
+3. **Thymeleaf, negotiation, film list** (this PR — implemented, untested)
 4. Film detail
 5. Screenings + navigation
 6. HTML errors
@@ -45,6 +45,6 @@ Add a server-rendered web UI to the Final Cut API, served by the same `com.sun.n
 
 ## Open questions (for later sessions)
 
-- Checkstyle config: google_checks-based at `config/checkstyle/checkstyle.xml` (warnings only).
 - Template location/ownership when Thymeleaf templates are added.
 - Whether HTML create/edit forms are ever wanted (currently out of scope).
+- Film detail: `SqliteFilmRepository.findFilmById()` already loads genres via LEFT JOIN — no new repository method needed.
