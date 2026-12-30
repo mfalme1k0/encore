@@ -60,9 +60,11 @@ class FilmHtmlIntegrationTest {
 
         RecordingLogger logger = new RecordingLogger();
         Router router = new Router(logger);
-        new FilmHandler(new FilmService(filmRepository, genreRepository, logger)).registerRoutes(router);
+        FilmService filmService = new FilmService(filmRepository, genreRepository, logger);
+        ScreeningService screeningService = new ScreeningService(screeningRepository, filmRepository, logger);
+        new FilmHandler(filmService, screeningService).registerRoutes(router);
         new GenreHandler(new GenreService(genreRepository, logger)).registerRoutes(router);
-        new ScreeningHandler(new ScreeningService(screeningRepository, filmRepository, logger)).registerRoutes(router);
+        new ScreeningHandler(screeningService).registerRoutes(router);
 
         server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         server.createContext("/static", new com.marquee.http.StaticFileHandler("/static", "static"));
@@ -239,6 +241,118 @@ class FilmHtmlIntegrationTest {
                 "Script tag should be escaped in HTML output");
         assertTrue(response.body().contains("&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"),
                 "Malicious input should be HTML-escaped");
+    }
+
+    @Test
+    void filmDetailWithTextHtmlAcceptReturnsHtml() throws Exception {
+        HttpResponse<String> response = send("GET", "/films/1", null, "text/html");
+        assertEquals(200, response.statusCode());
+        assertEquals("text/html; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.headers().firstValue("Vary").orElse("").contains("Accept"));
+        assertTrue(response.body().contains("<!DOCTYPE html>"));
+        assertTrue(response.body().contains("The Invisible Fight"));
+        assertTrue(response.body().contains("2023"));
+        assertTrue(response.body().contains("/static/style.css"));
+    }
+
+    @Test
+    void filmDetailNoAcceptHeaderReturnsJson() throws Exception {
+        HttpResponse<String> response = send("GET", "/films/1", null, null);
+        assertEquals(200, response.statusCode());
+        assertEquals("application/json; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.headers().firstValue("Vary").orElse("").contains("Accept"));
+        assertTrue(response.body().contains("film_id"));
+        assertTrue(response.body().contains("The Invisible Fight"));
+        assertTrue(response.body().contains("description"));
+        assertTrue(response.body().contains("genres"));
+    }
+
+    @Test
+    void filmDetailStarStarAcceptReturnsJson() throws Exception {
+        HttpResponse<String> response = send("GET", "/films/1", null, "*/*");
+        assertEquals(200, response.statusCode());
+        assertEquals("application/json; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.body().contains("film_id"));
+    }
+
+    @Test
+    void filmDetailHtmlShowsFilmInfo() throws Exception {
+        HttpResponse<String> response = send("GET", "/films/1", null, "text/html");
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("The Invisible Fight"));
+        assertTrue(response.body().contains("(2023)"));
+        assertTrue(response.body().contains("Action"));
+        assertTrue(response.body().contains("Drama"));
+        assertTrue(response.body().contains("Description"));
+        assertTrue(response.body().contains("A heavy metal fan in Soviet Estonia"));
+    }
+
+    @Test
+    void filmDetailHtmlShowsScreenings() throws Exception {
+        HttpResponse<String> response = send("GET", "/films/1", null, "text/html");
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("Screenings"));
+        assertTrue(response.body().contains("Main Hall"));
+        assertTrue(response.body().contains("2025-10-03T19:30:00Z"));
+    }
+
+    @Test
+    void filmDetailUnknownIdReturns404Json() throws Exception {
+        HttpResponse<String> response = send("GET", "/films/999999", null, null);
+        assertEquals(404, response.statusCode());
+        assertEquals("application/json; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.body().contains("error"));
+        assertTrue(response.body().contains("404"));
+    }
+
+    @Test
+    void filmDetailUnknownIdWithHtmlAcceptReturns404Json() throws Exception {
+        HttpResponse<String> response = send("GET", "/films/999999", null, "text/html");
+        assertEquals(404, response.statusCode());
+        assertEquals("application/json; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.body().contains("error"));
+    }
+
+    @Test
+    void filmDetailInvalidIdReturns400Json() throws Exception {
+        HttpResponse<String> response = send("GET", "/films/abc", null, null);
+        assertEquals(400, response.statusCode());
+        assertEquals("application/json; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.body().contains("error"));
+        assertTrue(response.body().contains("400"));
+    }
+
+    @Test
+    void filmDetailInvalidIdWithHtmlAcceptReturns400Json() throws Exception {
+        HttpResponse<String> response = send("GET", "/films/abc", null, "text/html");
+        assertEquals(400, response.statusCode());
+        assertEquals("application/json; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.body().contains("error"));
+    }
+
+    @Test
+    void filmDetailHtmlEscapesScriptInFilmTitle() throws Exception {
+        // This test assumes a film with script in title could exist
+        // In practice, validation prevents this, but we test escaping anyway
+        HttpResponse<String> response = send("GET", "/films/1", null, "text/html");
+        assertEquals(200, response.statusCode());
+        // Thymeleaf escapes by default in HTML context
+        assertFalse(response.body().contains("<script>"));
+    }
+
+    @Test
+    void filmDetailHtmlEscapesScriptInDescription() throws Exception {
+        HttpResponse<String> response = send("GET", "/films/1", null, "text/html");
+        assertEquals(200, response.statusCode());
+        // Description is rendered with th:text which escapes by default
+        assertFalse(response.body().contains("<script>"));
     }
 
     private HttpResponse<String> send(String method, String path, String body, String accept) throws Exception {

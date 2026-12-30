@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${film.title} + ' – Final Cut'">Film – Final Cut</title>
+    <link rel="stylesheet" th:href="@{/static/style.css}">
+</head>
+<body>
+<nav class="navbar">
+    <a class="brand" href="/films">Final Cut</a>
+    <a class="nav-link" th:href="@{/screenings}">Screenings</a>
+</nav>
+
+<main class="container">
+    <div class="film-detail">
+        <a class="back-link" th:href="@{/films}">&lt; Back to films</a>
+
+        <h1 th:text="${film.title}">Film Title</h1>
+        <div class="film-meta">
+            <span class="film-year" th:text="'(' + ${film.year} + ')'">(2023)</span>
+        </div>
+
+        <div class="film-genres">
+            <span th:each="genre : ${film.genres}" class="genre-tag"
+                  th:text="${genre.name}">Genre</span>
+        </div>
+
+        <div class="film-description" th:if="${film.description != null}">
+            <h2>Description</h2>
+            <p th:text="${film.description}">Film description</p>
+        </div>
+
+        <div class="film-screenings">
+            <h2>Screenings</h2>
+            <div th:if="${screenings != null and screenings.items != null and not #lists.isEmpty(screenings.items)}">
+                <ul class="screening-list">
+                    <li th:each="screening : ${screenings.items}" class="screening-card">
+                        <div class="screening-venue" th:text="${screening.venue}">Venue</div>
+                        <time class="screening-time" th:text="${screening.screeningTime}">2025-10-03T19:00:00Z</time>
+                    </li>
+                </ul>
+                <div th:if="${screenings.totalPages > 1}" class="pagination">
+                    <a th:if="${screenings.page > 1}" class="page-link"
+                       th:href="@{/films/{id}(id=${film.filmId}, page=${screenings.page-1}, per_page=${screenings.perPage})}"
+                       th:text="'&lt; Prev'">&lt; Prev</a>
+                    <span class="page-info" th:text="${screenings.page} + ' of ' + ${screenings.totalPages}">1 of 1</span>
+                    <a th:if="${screenings.page < screenings.totalPages}" class="page-link"
+                       th:href="@{/films/{id}(id=${film.filmId}, page=${screenings.page+1}, per_page=${screenings.perPage})}"
+                       th:text="'Next &gt;'">Next &gt;</a>
+                </div>
+            </div>
+            <p th:unless="${screenings != null and screenings.items != null and not #lists.isEmpty(screenings.items)}" class="no-screenings">
+                No screenings scheduled for this film.
+            </p>
+        </div>
+    </div>
+</main>
+</body>
+</html>
