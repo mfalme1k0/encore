@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Screenings – Final Cut</title>
+    <link rel="stylesheet" th:href="@{/static/style.css}">
+</head>
+<body>
+<nav class="navbar">
+    <a class="brand" href="/films">Final Cut</a>
+    <a class="nav-link" th:href="@{/screenings}">Screenings</a>
+</nav>
+
+<main class="container">
+    <h1>Screenings</h1>
+
+    <form class="filter-form" method="GET" action="/screenings">
+        <label>
+            <span>Film ID</span>
+            <input type="number" name="film_id" th:value="${filterValue}" placeholder="e.g. 1">
+        </label>
+        <label>
+            <span>Venue</span>
+            <input type="text" name="venue" th:value="${filterValue}" placeholder="e.g. Main Hall">
+        </label>
+        <label>
+            <span>Date (yyyy-MM-dd)</span>
+            <input type="text" name="date" th:value="${filterValue}" placeholder="e.g. 2025-10-03">
+        </label>
+        <button type="submit">Filter</button>
+        <a class="clear-link" th:href="@{/screenings}">Clear</a>
+    </form>
+
+    <div class="results">
+        <p class="count" th:text="${total} + ' screening(s)'">0 screening(s)</p>
+
+        <ul class="screening-list">
+            <li th:each="screening : ${screenings}" class="screening-card">
+                <a th:href="@{/films/{id}(id=${screening.filmId})}" class="screening-film-title"
+                   th:text="${screening.filmTitle}">Film title</a>
+                <div class="screening-venue" th:text="${screening.venue}">Venue</div>
+                <time class="screening-time" th:text="${screening.screeningTime}">2025-10-03T19:00:00Z</time>
+            </li>
+        </ul>
+
+        <div th:if="${totalPages > 1}" class="pagination">
+            <a th:if="${page > 1}" class="page-link"
+               th:href="@{/screenings(page=${page-1}, per_page=${perPage}, film_id=${filterName eq 'film_id' ? filterValue : null}, venue=${filterName eq 'venue' ? filterValue : null}, date=${filterName eq 'date' ? filterValue : null})}"
+               th:text="'&lt; Prev'">&lt; Prev</a>
+            <span class="page-info" th:text="${page} + ' of ' + ${totalPages}">1 of 1</span>
+            <a th:if="${page < totalPages}" class="page-link"
+               th:href="@{/screenings(page=${page+1}, per_page=${perPage}, film_id=${filterName eq 'film_id' ? filterValue : null}, venue=${filterName eq 'venue' ? filterValue : null}, date=${filterName eq 'date' ? filterValue : null})}"
+               th:text="'Next &gt;'">Next &gt;</a>
+        </div>
+    </div>
+</main>
+</body>
+</html>
