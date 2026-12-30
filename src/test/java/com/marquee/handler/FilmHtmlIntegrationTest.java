@@ -355,6 +355,196 @@ class FilmHtmlIntegrationTest {
         assertFalse(response.body().contains("<script>"));
     }
 
+    // Screenings list HTML tests
+    @Test
+    void screeningsListWithTextHtmlAcceptReturnsHtml() throws Exception {
+        HttpResponse<String> response = send("GET", "/screenings", null, "text/html");
+        assertEquals(200, response.statusCode());
+        assertEquals("text/html; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.headers().firstValue("Vary").orElse("").contains("Accept"));
+        assertTrue(response.body().contains("<!DOCTYPE html>"));
+        assertTrue(response.body().contains("Screenings"));
+        assertTrue(response.body().contains("/static/style.css"));
+    }
+
+    @Test
+    void screeningsListNoAcceptHeaderReturnsJson() throws Exception {
+        HttpResponse<String> response = send("GET", "/screenings", null, null);
+        assertEquals(200, response.statusCode());
+        assertEquals("application/json; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.headers().firstValue("Vary").orElse("").contains("Accept"));
+        assertTrue(response.body().contains("screenings"));
+        assertTrue(response.body().contains("The Invisible Fight"));
+    }
+
+    @Test
+    void screeningsListStarStarAcceptReturnsJson() throws Exception {
+        HttpResponse<String> response = send("GET", "/screenings", null, "*/*");
+        assertEquals(200, response.statusCode());
+        assertEquals("application/json; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.body().contains("screenings"));
+    }
+
+    @Test
+    void screeningsListBrowserAcceptHeaderReturnsHtml() throws Exception {
+        String browserAccept = "text/html,application/xhtml+xml,application/xml;q=0.9,"
+                + "image/avif,image/webp,*/*;q=0.8";
+        HttpResponse<String> response = send("GET", "/screenings", null, browserAccept);
+        assertEquals(200, response.statusCode());
+        assertEquals("text/html; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.body().contains("<!DOCTYPE html>"));
+    }
+
+    @Test
+    void screeningsListHtmlIncludesFilterForm() throws Exception {
+        HttpResponse<String> response = send("GET", "/screenings", null, "text/html");
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("Film ID"));
+        assertTrue(response.body().contains("name=\"film_id\""));
+        assertTrue(response.body().contains("Venue"));
+        assertTrue(response.body().contains("name=\"venue\""));
+        assertTrue(response.body().contains("Date (yyyy-MM-dd)"));
+        assertTrue(response.body().contains("name=\"date\""));
+    }
+
+    @Test
+    void screeningsListHtmlShowsScreenings() throws Exception {
+        HttpResponse<String> response = send("GET", "/screenings", null, "text/html");
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("Main Hall"));
+        assertTrue(response.body().contains("Open Air Cinema"));
+        assertTrue(response.body().contains("2025-10-03T19:30:00Z"));
+        assertTrue(response.body().contains("The Invisible Fight"));
+    }
+
+    @Test
+    void screeningsListHtmlWithFilmIdFilterKeepsFilterInForm() throws Exception {
+        HttpResponse<String> response = send("GET", "/screenings?film_id=1", null, "text/html");
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("The Invisible Fight"));
+        assertTrue(response.body().contains("value=\"1\""));
+    }
+
+    @Test
+    void screeningsListHtmlWithVenueFilterKeepsFilterInForm() throws Exception {
+        HttpResponse<String> response = send("GET", "/screenings?venue=Main%20Hall", null, "text/html");
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("Main Hall"));
+        assertTrue(response.body().contains("value=\"Main Hall\""));
+    }
+
+    @Test
+    void screeningsListHtmlWithDateFilterKeepsFilterInForm() throws Exception {
+        HttpResponse<String> response = send("GET", "/screenings?date=2025-10-03", null, "text/html");
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("value=\"2025-10-03\""));
+    }
+
+    @Test
+    void screeningsListBlankFilterFieldsDoNotCountAsFilters() throws Exception {
+        HttpResponse<String> response = send("GET", "/screenings?film_id=&venue=&date=", null, null);
+        assertEquals(200, response.statusCode());
+        assertEquals("application/json; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        int total = JsonParser.parseString(response.body())
+                .getAsJsonObject().get("total").getAsInt();
+        assertEquals(15, total);
+    }
+
+    @Test
+    void screeningsListPaginationKeepsFilter() throws Exception {
+        // Use venue filter (5 screenings at Main Hall) to get multiple pages
+        HttpResponse<String> response = send("GET", "/screenings?venue=Main%20Hall&page=1&per_page=2", null, "text/html");
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("value=\"Main Hall\""));
+        // Pagination link should preserve the venue filter - check key elements separately
+        boolean hasPage2 = response.body().contains("page=2");
+        boolean hasPerPage2 = response.body().contains("per_page=2");
+        boolean hasVenue = response.body().contains("venue=Main%20Hall");
+        assertTrue(hasPage2, "Pagination link should contain page=2");
+        assertTrue(hasPerPage2, "Pagination link should contain per_page=2");
+        assertTrue(hasVenue, "Pagination link should contain venue=Main%20Hall");
+
+    }
+
+    @Test
+    void screeningsListHtmlEmptyResults() throws Exception {
+        // Film 999999 has no screenings
+        HttpResponse<String> response = send("GET", "/screenings?film_id=999999", null, "text/html");
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("0 screening(s)"));
+    }
+
+    @Test
+    void screeningsListHtmlEscapesScriptInFilterValue() throws Exception {
+        String malicious = "\"><script>alert(1)</script>";
+        HttpResponse<String> response = send("GET", "/screenings?venue=" + java.net.URLEncoder.encode(malicious, "UTF-8"), null, "text/html");
+        assertEquals(200, response.statusCode());
+        assertFalse(response.body().contains("<script>alert(1)</script>"),
+                "Script tag should be escaped in HTML output");
+        assertTrue(response.body().contains("&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"),
+                "Malicious input should be HTML-escaped");
+    }
+
+    @Test
+    void screeningsListConflictingFiltersReturn400Json() throws Exception {
+        HttpResponse<String> response = send("GET", "/screenings?date=2025-10-03&venue=Main%20Hall", null, null);
+        assertEquals(400, response.statusCode());
+        assertEquals("application/json; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.body().contains("error"));
+        assertTrue(response.body().contains("400"));
+    }
+
+    @Test
+    void screeningsListInvalidDateReturns400Json() throws Exception {
+        HttpResponse<String> response = send("GET", "/screenings?date=03-10-2025", null, null);
+        assertEquals(400, response.statusCode());
+        assertEquals("application/json; charset=utf-8",
+                response.headers().firstValue("Content-Type").orElse(null));
+        assertTrue(response.body().contains("error"));
+        assertTrue(response.body().contains("400"));
+    }
+
+    @Test
+    void navigationFromFilmsToScreeningsResolves() throws Exception {
+        HttpResponse<String> response = send("GET", "/films", null, "text/html");
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("/screenings"));
+        // Navigate to screenings
+        HttpResponse<String> screeningsResponse = send("GET", "/screenings", null, "text/html");
+        assertEquals(200, screeningsResponse.statusCode());
+        assertTrue(screeningsResponse.body().contains("Screenings"));
+    }
+
+    @Test
+    void navigationFromScreeningsToFilmsResolves() throws Exception {
+        HttpResponse<String> response = send("GET", "/screenings", null, "text/html");
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("/films"));
+        // Navigate to films
+        HttpResponse<String> filmsResponse = send("GET", "/films", null, "text/html");
+        assertEquals(200, filmsResponse.statusCode());
+        assertTrue(filmsResponse.body().contains("Films"));
+    }
+
+    @Test
+    void navigationFromFilmDetailToFilmsResolves() throws Exception {
+        HttpResponse<String> response = send("GET", "/films/1", null, "text/html");
+        assertEquals(200, response.statusCode());
+        // Back link has escaped '<' character as &lt;
+        assertTrue(response.body().contains("/films\">"));
+        assertTrue(response.body().contains("Back to films"));
+        // Navigate back to films
+        HttpResponse<String> filmsResponse = send("GET", "/films", null, "text/html");
+        assertEquals(200, filmsResponse.statusCode());
+        assertTrue(filmsResponse.body().contains("Films"));
+    }
+
     private HttpResponse<String> send(String method, String path, String body, String accept) throws Exception {
         HttpRequest.Builder builder = HttpRequest.newBuilder(baseUri.resolve(path));
         if (accept != null) {
