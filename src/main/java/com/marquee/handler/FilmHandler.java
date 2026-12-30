@@ -8,7 +8,9 @@ import com.marquee.http.Responses;
 import com.marquee.http.Router;
 import com.marquee.model.Film;
 import com.marquee.model.Page;
+import com.marquee.model.Screening;
 import com.marquee.service.FilmService;
+import com.marquee.service.ScreeningService;
 import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -22,9 +24,11 @@ public final class FilmHandler {
     private static final int DEFAULT_PER_PAGE = 10;
 
     private final FilmService filmService;
+    private final ScreeningService screeningService;
 
-    public FilmHandler(FilmService filmService) {
+    public FilmHandler(FilmService filmService, ScreeningService screeningService) {
         this.filmService = Objects.requireNonNull(filmService, "filmService");
+        this.screeningService = Objects.requireNonNull(screeningService, "screeningService");
     }
 
     public void registerRoutes(Router router) {
@@ -104,7 +108,23 @@ public final class FilmHandler {
     }
 
     private void getFilm(HttpExchange exchange, Map<String, String> path) throws IOException {
-        Responses.json(exchange, 200, filmService.getFilmById(pathId(path, "filmId")));
+        long filmId = pathId(path, "filmId");
+        Film film = filmService.getFilmById(filmId);
+        ContentNegotiation.Format format = ContentNegotiation.negotiate(exchange);
+
+        Object model;
+        if (format == ContentNegotiation.Format.HTML) {
+            Map<String, String> query = Requests.queryParameters(exchange);
+            int page = Requests.integer(query, "page", DEFAULT_PAGE);
+            int perPage = Requests.integer(query, "per_page", DEFAULT_PER_PAGE);
+            Page<Screening> screenings = screeningService.getScreeningsByFilmId(filmId, page, perPage);
+            model = new LinkedHashMap<>();
+            ((Map<String, Object>) model).put("film", film);
+            ((Map<String, Object>) model).put("screenings", screenings);
+        } else {
+            model = film;
+        }
+        Responses.send(exchange, model, "film", format);
     }
 
     private void updateFilm(HttpExchange exchange, Map<String, String> path) throws IOException {

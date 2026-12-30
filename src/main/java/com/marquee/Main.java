@@ -114,7 +114,7 @@ public final class Main {
 
         // 6. HTTP layer: the Router receives the logger for the catch-all.
         Router router = new Router(log);
-        new FilmHandler(filmService).registerRoutes(router);
+        new FilmHandler(filmService, screeningService).registerRoutes(router);
         new GenreHandler(genreService).registerRoutes(router);
         new ScreeningHandler(screeningService).registerRoutes(router);
 
