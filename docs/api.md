@@ -6,6 +6,44 @@ All request/response bodies are JSON (`Content-Type: application/json`). IDs and
 
 For an importable contract with schemas and operation examples, see [OpenAPI 3.0](openapi.yaml). Import this file into Swagger UI or Apidog (API Dog).
 
+## Content Negotiation
+
+All endpoints support content negotiation via the `Accept` header:
+
+| Accept Header | Response Format |
+|---|---|
+| `text/html` | HTML (Thymeleaf template) |
+| No `Accept` or `*/*` | JSON |
+| `application/json` | JSON |
+
+Rules:
+- `text/html` preference → HTML (Thymeleaf template)
+- No `Accept` or `*/*` → JSON
+- `Vary: Accept` header set on all negotiated responses
+- If nothing matches, JSON is returned (not 406)
+- JSON responses are byte-for-byte unchanged regardless of Accept header
+
+HTML pages use Thymeleaf templates from the classpath (`templates/`). The external stylesheet is served from the classpath at `/static/style.css`.
+
+---
+
+## Web UI (HTML) Routes
+
+All JSON endpoints also support HTML via content negotiation. Send `Accept: text/html`
+to receive a server-rendered page. With no `Accept` header or `*/*`, JSON is returned.
+
+| Method | Route | Description |
+|---|---|---|
+| `GET` | `/films` | Film list page with filter form, pagination, and links to detail |
+| `GET` | `/films/{filmId}` | Film detail with genres, description, and screenings list |
+| `GET` | `/screenings` | Screening list page with filter form and pagination |
+| `GET` | `/static/style.css` | External stylesheet (classpath) |
+
+HTML pages include a navigation bar with links between Films, Film Detail, and Screenings.
+Filters and pagination are preserved in HTML links.
+
+---
+
 ## Films
 
 ### `GET /films` — list, paginate, or filter films
@@ -233,6 +271,26 @@ Request: `DELETE /screenings/91` (no request body).
 
 Response: `204 No Content` (no response body).
 
+---
+
+## Error Responses
+
+All errors use one envelope. `details` appears when there is more to say, such as
+per-field validation messages.
+
+```json
+{"error": {"code": 400, "message": "Validation failed", "details": ["Title is required"]}}
+```
+
+### HTML Errors
+
+When `Accept: text/html` is sent, error responses render the `error.html` template
+with the same `code`, `message`, and `details`, preserving the status code.
+No stack traces, exception class names, SQL, or internal package names appear
+in either format. The `Allow` header is preserved on 405 HTML responses.
+
+---
+
 ## Validation and errors
 
 Film titles are required (1–255 non-whitespace characters); years must be at least 1888; descriptions are optional and at most 5,000 characters. Genre names are required, at most 100 characters, and unique. Screening venues are required and at most 255 characters; screening times must be ISO-8601 UTC timestamps ending in `Z`.
@@ -244,3 +302,9 @@ Errors use one JSON envelope, with `details` present for validation failures:
 ```
 
 `400` covers malformed JSON/query values, invalid IDs/pagination, conflicting filters, and service validation. `404` covers unknown routes or requested resources (but not an empty screening collection for a valid film filter). `405` means the path exists but the method is unsupported and includes an `Allow` header. `409` covers duplicate genre names or duplicate film-genre associations. Unexpected repository/server errors return `500` without internal details.
+
+**HTML errors:** When `Accept: text/html` is sent, error responses render the `error.html` template with the same `code`, `message`, and `details`, preserving the status code. No stack traces, exception class names, SQL, or internal package names appear in either format. The `Allow` header is preserved on 405 HTML responses.
+
+---
+
+For an importable contract with schemas and operation examples, see [OpenAPI 3.0](openapi.yaml). Import this file into Swagger UI or Apidog (API Dog).
