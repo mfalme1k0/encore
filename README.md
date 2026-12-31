@@ -1,7 +1,7 @@
-# Final Cut
+# encore
 
-Final Cut extends Marquee's shared film-screening catalogue API with safer database access,
-structured JSON logging, versioned SQLite schema changes, and automated build and test verification.
+
+Encore builds on Final Cut's shared film-screening catalogue API by introducing a server-rendered web interface alongside the existing JSON API. Visitors can browse films, explore genres, search the catalogue, view individual film details, and discover available screenings through a browser without needing to interact directly with API endpoints.
 
 **Stack:** Java 21, Maven, `com.sun.net.httpserver` (no framework), SQLite via JDBC (no ORM), Gson for JSON, Thymeleaf for HTML templates.
 
